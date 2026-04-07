@@ -1,6 +1,6 @@
 # bybit-java-demo
 
-基于 Spring Boot + Java 21 的 Bybit V5 API 集成示例项目，涵盖 HTTP REST 接口与 WebSocket 长连接的调用方式，所有示例均针对 **Linear Perpetual（线性永续合约）**。
+基于 Spring Boot + Java 21 的 Bybit V5 API 集成示例项目，涵盖 HTTP REST 接口与 WebSocket 长连接的调用方式，当前示例主要针对 **Linear Perpetual（线性永续合约）**。
 
 ---
 
@@ -22,63 +22,170 @@
 
 ## 项目结构
 
-```
+```text
 src/
 ├── main/
 │   ├── java/com/bybit/utils/
 │   │   ├── http/
-│   │   │   ├── pub/                      # 公共 HTTP 接口（无需签名）
-│   │   │   │   ├── MarketKline.java       # K 线数据
-│   │   │   │   ├── MarketTickers.java     # 行情 Tickers
-│   │   │   │   └── MarketInstrumentsInfo.java  # 可交易产品信息
-│   │   │   └── priv/                     # 私有 HTTP 接口（需要签名）
-│   │   │       ├── PositionLeverage.java  # 设置杠杆
-│   │   │       └── PlaceOrder.java        # 下单
-│   │   ├── request/                      # 请求参数 DTO
+│   │   │   ├── pub/                        # 公共 HTTP 接口（无需签名）
+│   │   │   │   ├── MarketKline.java
+│   │   │   │   ├── MarketTickers.java
+│   │   │   │   └── MarketInstrumentsInfo.java
+│   │   │   └── priv/                       # 私有 HTTP 接口（需要签名）
+│   │   │       ├── PositionLeverage.java
+│   │   │       └── PlaceOrder.java
+│   │   ├── request/                        # 请求参数 DTO
 │   │   │   ├── BybitMarketKlineRequest.java
 │   │   │   ├── BybitMarketTickersRequest.java
 │   │   │   ├── BybitMarketInstrumentsInfoRequest.java
 │   │   │   ├── BybitSetLeverageRequest.java
 │   │   │   └── BybitPlaceOrderRequest.java
-│   │   ├── wss/                          # WebSocket 工具类
-│   │   │   ├── WebSocketPublicUtil.java   # 公有 WS（行情推送）
-│   │   │   └── WebSocketPrivateUtil.java  # 私有 WS（仓位/订单推送）
-│   │   └── todo/                         # 待整理示例
+│   │   ├── wss/                            # WebSocket 工具类
+│   │   │   ├── WebSocketPublicUtil.java
+│   │   │   └── WebSocketPrivateUtil.java
+│   │   └── todo/                           # 待整理示例
 │   │       └── HttpEncryption.java
 │   └── resources/
-│       ├── application.yaml              # 默认配置（生产端点）
-│       ├── application-uat.yaml          # UAT 测试网配置
-│       └── application-prod.yaml         # 生产环境配置
+│       ├── application.yaml                # 公共基础配置
+│       ├── application-uat.yaml            # UAT 配置
+│       └── application-prod.yaml           # 生产配置
 └── test/
-    └── java/com/bybit/utils/
-        ├── http/
-        │   ├── pub/                      # 公共接口单元测试
-        │   └── priv/                     # 私有接口单元测试
-        ├── integration/                  # 集成测试套件
-        │   ├── BybitIntegrationTests.java # 顺序执行的全链路测试
-        │   └── BybitWssMonitorTests.java  # WebSocket 持续监控
-        └── wss/                          # WebSocket 单元测试
+    ├── java/com/bybit/utils/
+    │   ├── http/
+    │   │   ├── pub/                        # 公共接口测试
+    │   │   └── priv/                       # 私有接口测试
+    │   ├── integration/                    # 集成测试套件
+    │   │   ├── BybitIntegrationTests.java
+    │   │   └── BybitWssMonitorTests.java
+    │   ├── todo/
+    │   └── wss/
+    └── resources/
+        ├── application.yaml                # 测试默认 profile
+        └── junit-platform.properties       # JUnit 并发配置
 ```
 
 ---
 
 ## 环境配置
 
-项目支持三个 Spring Profile，默认测试环境使用 **UAT（测试网）**。
+项目主要支持两个 Spring Profile：
 
 | Profile | HTTP 端点 | WebSocket 端点 |
 |---------|-----------|---------------|
 | `uat`（默认） | `https://api-testnet.bybit.com` | `wss://stream-testnet.bybit.com` |
 | `prod` | `https://api.bybit.com` | `wss://stream.bybit.com` |
 
-### 环境变量
+测试默认激活 `uat`，配置在 [src/test/resources/application.yaml](/Users/paul/Workspaces/IdeaWorkspace/bybit-java-demo/src/test/resources/application.yaml)：
 
-| 变量名 | 说明 | 默认值 |
-|--------|------|--------|
-| `BYBIT_API_KEY` | API Key | UAT 测试 Key |
-| `BYBIT_API_SECRET` | API Secret | UAT 测试 Secret |
-| `BYBIT_HTTP_RECV_WINDOW` | 请求有效窗口（毫秒） | `5000` |
-| `SPRING_PROFILES_ACTIVE` | 激活的 Profile | `uat` |
+```yaml
+spring:
+  profiles:
+    active: ${SPRING_PROFILES_ACTIVE:uat}
+```
+
+如果你要切到生产环境，可以在运行前显式指定：
+
+```bash
+SPRING_PROFILES_ACTIVE=prod ./mvnw test
+```
+
+或者在 IDEA 的 Run Configuration 中加入：
+
+```text
+-Dspring.profiles.active=prod
+```
+
+---
+
+## 密钥文件说明
+
+### 目前的配置方式
+
+当前项目**不再把明文 API Key / Secret 写入公开配置文件**，而是要求你在本地准备对应环境的密钥文件。
+
+基础配置文件：
+
+- [src/main/resources/application.yaml](/Users/paul/Workspaces/IdeaWorkspace/bybit-java-demo/src/main/resources/application.yaml)
+- [src/main/resources/application-uat.yaml](/Users/paul/Workspaces/IdeaWorkspace/bybit-java-demo/src/main/resources/application-uat.yaml)
+- [src/main/resources/application-prod.yaml](/Users/paul/Workspaces/IdeaWorkspace/bybit-java-demo/src/main/resources/application-prod.yaml)
+
+本地私有密钥文件：
+
+- `src/main/resources/application-secret-uat.yaml`
+- `src/main/resources/application-secret-prod.yaml`
+
+这两个文件已经被 [.gitignore](/Users/paul/Workspaces/IdeaWorkspace/bybit-java-demo/.gitignore) 忽略，不会提交到 Git。
+
+### 为什么要这样做
+
+这样可以同时满足两件事：
+
+1. 保留 `uat / prod` 这套 Spring Profile 切换方式
+2. 把敏感的 `API Key / Secret` 留在本地文件里，不进入仓库
+
+### 你必须准备什么文件
+
+如果你要跑 UAT 测试，请在本地创建：
+
+```yaml
+# src/main/resources/application-secret-uat.yaml
+bybit:
+  api:
+    key: your_testnet_api_key
+    secret: your_testnet_api_secret
+```
+
+如果你要跑生产环境，请在本地创建：
+
+```yaml
+# src/main/resources/application-secret-prod.yaml
+bybit:
+  api:
+    key: your_prod_api_key
+    secret: your_prod_api_secret
+```
+
+### 这些文件是如何被加载的
+
+[src/main/resources/application-uat.yaml](/Users/paul/Workspaces/IdeaWorkspace/bybit-java-demo/src/main/resources/application-uat.yaml) 中会导入：
+
+```yaml
+spring:
+  config:
+    import:
+      - optional:classpath:application-secret-uat.yaml
+```
+
+[src/main/resources/application-prod.yaml](/Users/paul/Workspaces/IdeaWorkspace/bybit-java-demo/src/main/resources/application-prod.yaml) 中会导入：
+
+```yaml
+spring:
+  config:
+    import:
+      - optional:classpath:application-secret-prod.yaml
+```
+
+而 [src/main/resources/application.yaml](/Users/paul/Workspaces/IdeaWorkspace/bybit-java-demo/src/main/resources/application.yaml) 中保留的是空默认值：
+
+```yaml
+bybit:
+  api:
+    key: ""
+    secret: ""
+```
+
+这意味着：
+
+- 没有本地密钥文件时，Spring 仍然可以正常启动
+- 但是一旦调用私有 HTTP 或私有 WebSocket，就会因为空密钥而失败
+
+所以只要你要执行这些功能，就必须准备对应环境的本地密钥文件：
+
+- `PositionLeverage`
+- `PlaceOrder`
+- `HttpEncryption`
+- `WebSocketPrivateUtil`
+- 以及依赖它们的私有接口测试 / 集成测试
 
 ---
 
@@ -92,7 +199,7 @@ src/
 BybitMarketKlineRequest request = BybitMarketKlineRequest.builder()
         .category("linear")
         .symbol("BTCUSDT")
-        .interval("5")   // 5 分钟
+        .interval("5")
         .limit(10)
         .build();
 marketKline.getKline(request);
@@ -114,15 +221,20 @@ marketTickers.getTickers(request);
 BybitMarketInstrumentsInfoRequest request = BybitMarketInstrumentsInfoRequest.builder()
         .category("linear")
         .symbol("BTCUSDT")
+        .limit(10)
         .build();
 marketInstrumentsInfo.getInstrumentsInfo(request);
 ```
 
 ### 私有接口（HmacSHA256 签名）
 
-签名方式：`HmacSHA256(timestamp + apiKey + recvWindow + requestBody)`，通过 Header 传递。
+签名方式：
 
-```
+`HmacSHA256(timestamp + apiKey + recvWindow + requestBody)`
+
+通过 Header 传递：
+
+```text
 X-BAPI-API-KEY: <apiKey>
 X-BAPI-SIGN: <signature>
 X-BAPI-SIGN-TYPE: 2
@@ -151,9 +263,9 @@ BybitPlaceOrderRequest request = BybitPlaceOrderRequest.builder()
         .side("Buy")
         .orderType("Limit")
         .qty("0.001")
-        .price("50000.00")
+        .price("1072112.40")
         .timeInForce("GTC")
-        .orderLinkId("my-order-" + UUID.randomUUID())
+        .orderLinkId("smp-test-" + UUID.randomUUID())
         .smpType("CancelTaker")
         .build();
 placeOrder.placeOrder(request);
@@ -165,35 +277,42 @@ placeOrder.placeOrder(request);
 
 ### 公有 WebSocket（行情推送）
 
-订阅 10 个交易对的实时成交数据，一条连接逐个发送订阅消息：
+当前公有 WebSocket 会从配置中读取一组 trade topics，例如：
+
+```yaml
+bybit:
+  websocket:
+    public-topic:
+      trades: publicTrade.BTCUSDT,publicTrade.ETHUSDT,publicTrade.SOLUSDT,...
+```
+
+对应调用方式：
 
 ```java
-// topics 从配置注入：publicTrade.BTCUSDT, publicTrade.ETHUSDT, ...
-webSocketPublicUtil.connect(publicTradeTopics);  // 阻塞直到连接断开
-```
-
-日志格式：
-```
-[PUBLIC-TRADE | BTCUSDT,ETHUSDT,...] ---> Connected
-[publicTrade.BTCUSDT] Message received: {...}
-[publicTrade.MNTUSDT] Message received: {...}
+webSocketPublicUtil.connect(publicTradeTopics);
 ```
 
 ### 私有 WebSocket（仓位 / 订单推送）
 
+私有 WebSocket 当前主要订阅：
+
+- `position.linear`
+- `order.linear`
+
+对应调用方式：
+
 ```java
-// 连接并订阅，内部启动定时 ping（每 20 秒），非阻塞
 webSocketPrivateUtil.connect("position.linear");
 webSocketPrivateUtil.connect("order.linear");
 ```
 
-鉴权方式：连接成功后发送 HmacSHA256 签名的 auth 消息，再发送订阅消息。
+注意：私有 WebSocket 同样依赖本地密钥文件。
 
 ---
 
 ## 支持的交易对
 
-项目中预配置的 10 个 Linear Perp 交易对：
+当前项目中预配置的 10 个 Linear Perp 交易对为：
 
 | 交易对 | 说明 |
 |--------|------|
@@ -212,13 +331,30 @@ webSocketPrivateUtil.connect("order.linear");
 
 ## 运行测试
 
+### 单个接口测试
+
+```bash
+# 公共 HTTP
+./mvnw test -Dtest=MarketKlineTests
+./mvnw test -Dtest=MarketTickersTests
+./mvnw test -Dtest=MarketInstrumentsInfoTests
+
+# 私有 HTTP
+./mvnw test -Dtest=PositionLeverageTests
+./mvnw test -Dtest=PlaceOrderTests
+
+# WebSocket
+./mvnw test -Dtest=WebSocketPublicUtilTests
+./mvnw test -Dtest=WebSocketPrivateUtilTests
+```
+
 ### 全链路集成测试（顺序执行）
 
 ```bash
 ./mvnw test -Dtest=BybitIntegrationTests
 ```
 
-执行顺序：
+当前执行顺序：
 
 | 顺序 | 内容 | 类型 |
 |------|------|------|
@@ -229,39 +365,25 @@ webSocketPrivateUtil.connect("order.linear");
 | @Order(5) | 随机交易对查询 Tickers 3-5 次 | 公有 HTTP |
 | @Order(6) | 随机交易对查询 Instruments Info 1 次 | 公有 HTTP |
 
-### 单个接口测试
-
-```bash
-# 公共接口
-./mvnw test -Dtest=MarketKlineTests
-./mvnw test -Dtest=MarketTickersTests
-./mvnw test -Dtest=MarketInstrumentsInfoTests
-
-# 私有接口
-./mvnw test -Dtest=PositionLeverageTests
-./mvnw test -Dtest=PlaceOrderTests
-```
-
 ### WebSocket 持续监控（手动运行，永久阻塞）
 
 ```bash
-# 同时监控公有 trade + 私有 position + 私有 order（三个并发）
 ./mvnw test -Dtest=BybitWssMonitorTests
+```
 
-# 仅监控公有行情
+或者分别运行：
+
+```bash
 ./mvnw test -Dtest=WebSocketPublicUtilTests
-
-# 仅监控私有仓位 + 订单（两个并发）
 ./mvnw test -Dtest=WebSocketPrivateUtilTests
 ```
 
-> ⚠️ 监控类测试会**永久阻塞**，需手动停止（Ctrl+C 或 IDEA 停止按钮）。
+> ⚠️ 监控类测试会长期阻塞，需手动停止（Ctrl+C 或 IDEA 停止按钮）。
 
 ---
 
 ## 注意事项
 
-- 所有测试默认运行在 **UAT 测试网**，不影响生产账户
-- 切换生产环境：设置环境变量 `SPRING_PROFILES_ACTIVE=prod` 并配置正式的 `BYBIT_API_KEY` / `BYBIT_API_SECRET`
-- `BTCUSDC` 和 `ETHUSDC` 在 UAT 测试网暂不支持，生产环境正常
-- `orderLinkId` 使用 UUID 后缀保证幂等性，避免重复下单
+- 私有 HTTP / 私有 WebSocket 在运行前必须准备本地密钥文件，否则会因为空密钥报错。
+- 测试默认跑在 `uat`，更适合本地联调；切到 `prod` 前请再次确认当前密钥和参数。
+- 目前很多测试更偏“联调示例”而不是严格自动化回归测试，执行前请确认是否会真实修改账户状态。
