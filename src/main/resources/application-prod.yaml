@@ -1,0 +1,29 @@
+spring:
+  application:
+    name: bybit-java-demo
+  config:
+    import:
+      - optional:classpath:application-secret-prod.yaml
+
+bybit:
+  # WebSocket 相关配置
+  websocket:
+    # 生产环境公有 WebSocket 地址
+    public-url: wss://stream.bybit.com/v5/public/linear
+    # 公有 WebSocket 主题配置
+    public-topic:
+      trade-btcusdt: publicTrade.BTCUSDT
+    # 生产环境私有 WebSocket 地址
+    private-url: wss://stream.bybit.com/v5/private
+    # 私有 WebSocket 主题配置
+    private-topic:
+      position-linear: position.linear
+      order-linear: order.linear
+    # 私有 WebSocket 心跳发送间隔，单位秒
+    ping-interval-seconds: 20
+  # HTTP API 相关配置
+  http:
+    # 生产环境 HTTP 请求基础地址
+    base-url: https://api.bybit.com
+    # HTTP 请求头中的 recv-window
+    recv-window: ${BYBIT_HTTP_RECV_WINDOW:5000}
