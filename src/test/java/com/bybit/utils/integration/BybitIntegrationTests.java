@@ -1,5 +1,6 @@
 package com.bybit.utils.integration;
 
+import com.bybit.utils.http.priv.PlaceOrder;
 import com.bybit.utils.http.priv.PositionLeverage;
 import com.bybit.utils.http.pub.MarketInstrumentsInfo;
 import com.bybit.utils.http.pub.MarketKline;
@@ -7,6 +8,7 @@ import com.bybit.utils.http.pub.MarketTickers;
 import com.bybit.utils.request.BybitMarketInstrumentsInfoRequest;
 import com.bybit.utils.request.BybitMarketKlineRequest;
 import com.bybit.utils.request.BybitMarketTickersRequest;
+import com.bybit.utils.request.BybitPlaceOrderRequest;
 import com.bybit.utils.request.BybitSetLeverageRequest;
 import com.bybit.utils.wss.WebSocketPrivateUtil;
 import com.bybit.utils.wss.WebSocketPublicUtil;
@@ -23,6 +25,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 
 import java.util.List;
 import java.util.Random;
+import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -38,6 +41,7 @@ import java.util.concurrent.TimeoutException;
  *   <li>随机交易对请求 3-5 次 K 线</li>
  *   <li>随机交易对请求 3-5 次 Tickers</li>
  *   <li>随机交易对请求 1 次 Instruments Info</li>
+ *   <li>提交一笔 Linear Perp 限价单</li>
  * </ol>
  */
 @Slf4j
@@ -56,6 +60,7 @@ class BybitIntegrationTests {
     /** 公有/私有 WebSocket 的短暂观察窗口（秒） */
     private static final int OBSERVE_SECONDS = 8;
 
+    private final PlaceOrder placeOrder;
     private final PositionLeverage positionLeverage;
     private final WebSocketPublicUtil webSocketPublicUtil;
     private final WebSocketPrivateUtil webSocketPrivateUtil;
@@ -73,12 +78,14 @@ class BybitIntegrationTests {
     private String orderLinearTopic;
 
     @Autowired
-    BybitIntegrationTests(PositionLeverage positionLeverage,
+    BybitIntegrationTests(PlaceOrder placeOrder,
+                          PositionLeverage positionLeverage,
                           WebSocketPublicUtil webSocketPublicUtil,
                           WebSocketPrivateUtil webSocketPrivateUtil,
                           MarketKline marketKline,
                           MarketTickers marketTickers,
                           MarketInstrumentsInfo marketInstrumentsInfo) {
+        this.placeOrder = placeOrder;
         this.positionLeverage = positionLeverage;
         this.webSocketPublicUtil = webSocketPublicUtil;
         this.webSocketPrivateUtil = webSocketPrivateUtil;
@@ -194,5 +201,25 @@ class BybitIntegrationTests {
                 .category("linear")
                 .symbol(symbol)
                 .build());
+    }
+
+    @Test
+    @Order(7)
+    @Tag("private")
+    @DisplayName("[7] 提交一笔 Linear Perp 限价单")
+    void shouldPlaceLinearPerpLimitOrder() throws Exception {
+        String orderLinkId = "it-" + UUID.randomUUID().toString().replace("-", "");
+        BybitPlaceOrderRequest request = BybitPlaceOrderRequest.builder()
+                .category("linear")
+                .symbol("BTCUSDT")
+                .side("Buy")
+                .orderType("Limit")
+                .qty("0.001")
+                .price("1072112.40")
+                .timeInForce("GTC")
+                .orderLinkId(orderLinkId)
+                .smpType("CancelTaker")
+                .build();
+        placeOrder.placeOrder(request);
     }
 }

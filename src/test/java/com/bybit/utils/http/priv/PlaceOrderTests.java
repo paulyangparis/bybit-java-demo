@@ -28,6 +28,7 @@ class PlaceOrderTests {
     @Test
     @DisplayName("提交一笔 Linear Perp 限价单")
     void shouldPlaceOrder() throws Exception {
+        String orderLinkId = "it-" + UUID.randomUUID().toString().replace("-", "");
         // 该测试会直接调用 Bybit UAT HTTP 接口发起下单，请确认当前账号和参数符合预期。
         BybitPlaceOrderRequest request = BybitPlaceOrderRequest.builder()
                 .category("linear")
@@ -37,7 +38,7 @@ class PlaceOrderTests {
                 .qty("0.001")
                 .price("1072112.40")
                 .timeInForce("GTC")
-                .orderLinkId("smp-test-" + UUID.randomUUID())
+                .orderLinkId(orderLinkId)
                 .smpType("CancelTaker")
                 .build();
         placeOrder.placeOrder(request);
