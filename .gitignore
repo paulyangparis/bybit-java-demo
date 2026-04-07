@@ -36,3 +36,11 @@ build/
 src/main/resources/application-secret.yaml
 src/main/resources/application-secret-uat.yaml
 src/main/resources/application-secret-prod.yaml
+
+
+### macOS ###
+.DS_Store
+**/.DS_Store
+
+### Claude Code ###
+.claude
