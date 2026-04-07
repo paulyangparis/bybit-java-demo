@@ -9,7 +9,7 @@ bybit:
     public-url: wss://stream.bybit.com/v5/public/linear
     # 公有 WebSocket 主题配置
     public-topic:
-      trade-btcusdt: publicTrade.BTCUSDT
+      trades: publicTrade.BTCUSDT,publicTrade.ETHUSDT,publicTrade.SOLUSDT,publicTrade.XAUUSDT,publicTrade.XAGUSDT,publicTrade.MNTUSDT,publicTrade.XRPUSDT,publicTrade.BNBUSDT,publicTrade.BTCUSDC,publicTrade.ETHUSDC
     # 私有 WebSocket 地址
     private-url: wss://stream.bybit.com/v5/private
     # 私有 WebSocket 主题配置
