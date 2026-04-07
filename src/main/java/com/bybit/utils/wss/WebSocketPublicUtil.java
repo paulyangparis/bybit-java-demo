@@ -13,8 +13,10 @@ import org.springframework.stereotype.Component;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
+import java.util.stream.Collectors;
 
 @Slf4j
 @Component
@@ -25,10 +27,10 @@ public class WebSocketPublicUtil {
 
     private final ObjectMapper objectMapper = new ObjectMapper();
 
-    public void connect(String topic) throws URISyntaxException, InterruptedException {
+    public void connect(List<String> topics) throws URISyntaxException, InterruptedException {
         URI uri = new URI(publicUrl);
         CountDownLatch connected = new CountDownLatch(1);
-        WebSocketClient ws = getWebSocketClient(uri, topic, connected);
+        WebSocketClient ws = getWebSocketClient(uri, topics, connected);
 
         ws.connect();
         connected.await();
@@ -38,58 +40,68 @@ public class WebSocketPublicUtil {
     }
 
     @NotNull
-    public WebSocketClient getWebSocketClient(URI uri, String topic, CountDownLatch connected) {
+    public WebSocketClient getWebSocketClient(URI uri, List<String> topics, CountDownLatch connected) {
         return new WebSocketClient(uri) {
             @Override
             public void onOpen(ServerHandshake handshakedata) {
-                log.info("---->Connected");
-                WebSocketPublicUtil.this.onOpen(this, topic);
+                log.info("[{}] ---> Connected", label(topics));
+                WebSocketPublicUtil.this.onOpen(this, topics);
                 connected.countDown();
             }
 
             @Override
             public void onMessage(String message) {
-                receive(message);
+                receive(topics, message);
             }
 
             @Override
             public void onClose(int code, String reason, boolean remote) {
-                log.error("### about to close ###");
+                log.error("[{}] ### Closed ### code={}, reason={}", label(topics), code, reason);
             }
 
             @Override
             public void onError(Exception ex) {
-                log.error("### error ###{}", ex.getMessage(), ex);
+                log.error("[{}] ### Error ### {}", label(topics), ex.getMessage(), ex);
             }
         };
     }
 
-    public void onOpen(WebSocketClient ws, String topic) {
-        log.info("opened");
-        sendSubscription(ws, topic);
+    public void onOpen(WebSocketClient ws, List<String> topics) {
+        log.info("[{}] Opened, sending subscription...", label(topics));
+        sendSubscription(ws, topics);
     }
 
-    public void sendSubscription(WebSocketClient ws, String topic) {
-        Map<String, Object> subscribeRequest = new HashMap<>();
-        subscribeRequest.put("op", "subscribe");
-        subscribeRequest.put("args", new String[]{topic});
+    public void sendSubscription(WebSocketClient ws, List<String> topics) {
+        for (String topic : topics) {
+            Map<String, Object> subscribeRequest = new HashMap<>();
+            subscribeRequest.put("op", "subscribe");
+            subscribeRequest.put("args", new String[]{topic});
 
-        try {
-            String subscribeMessage = objectMapper.writeValueAsString(subscribeRequest);
-            log.info("Subscribe Message: {}", subscribeMessage);
-            ws.send(subscribeMessage);
-        } catch (Exception e) {
-            log.error("Failed to send subscribe message", e);
-            throw new RuntimeException("Failed to send subscribe message", e);
+            try {
+                String subscribeMessage = objectMapper.writeValueAsString(subscribeRequest);
+                log.info("[{}] Subscribe message: {}", topic, subscribeMessage);
+                ws.send(subscribeMessage);
+            } catch (Exception e) {
+                log.error("[{}] Failed to send subscribe message", topic, e);
+                throw new RuntimeException("Failed to send subscribe message", e);
+            }
         }
     }
 
-    public void receive(String message) {
+    public void receive(List<String> topics, String message) {
         try {
             JsonNode data = objectMapper.readTree(message);
-            log.info("Message received :{}", data);
+            String topic = data.has("topic") ? data.get("topic").asText() : label(topics);
+            log.info("[{}] Message received: {}", topic, data);
         } catch (Exception e) {
-            log.error("Failed to parse public websocket message", e);
+            log.error("[{}] Failed to parse message", label(topics), e);
         }
+    }
+
+    private static String label(List<String> topics) {
+        String symbols = topics.stream()
+                .map(t -> t.replace("publicTrade.", ""))
+                .collect(Collectors.joining(","));
+        return "PUBLIC-TRADE | " + symbols;
     }
 }

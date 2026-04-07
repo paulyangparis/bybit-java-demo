@@ -46,11 +46,11 @@ public class WebSocketPrivateUtil {
         executor.scheduleAtFixedRate(() -> {
             try {
                 if (ws.getReadyState() == ReadyState.OPEN) {
-                    log.info("---->Ping sent");
+                    log.info("[{}] ---> Ping sent", topic);
                     ws.send("{\"op\":\"ping\"}");
                 }
             } catch (Exception e) {
-                log.error(e.getMessage());
+                log.error("[{}] Ping error: {}", topic, e.getMessage());
             }
         }, 0, pingIntervalSeconds, TimeUnit.SECONDS);
     }
@@ -60,23 +60,23 @@ public class WebSocketPrivateUtil {
         WebSocketClient ws = new WebSocketClient(uri) {
             @Override
             public void onOpen(ServerHandshake handshake) {
-                log.info("---->Connected");
+                log.info("[{}] ---> Connected", topic);
                 WebSocketPrivateUtil.this.onOpen(this, topic);
             }
 
             @Override
             public void onMessage(String message) {
-                log.info("Message received :{}", message);
+                log.info("[{}] Message received: {}", topic, message);
             }
 
             @Override
             public void onClose(int code, String reason, boolean remote) {
-                log.error("### about to close ###");
+                log.error("[{}] ### Closed ### code={}, reason={}", topic, code, reason);
             }
 
             @Override
             public void onError(Exception e) {
-                log.error("### error ###{}", e.getMessage());
+                log.error("[{}] ### Error ### {}", topic, e.getMessage());
             }
         };
 
@@ -85,30 +85,28 @@ public class WebSocketPrivateUtil {
     }
 
     public void onOpen(WebSocketClient ws, String topic) {
-        log.info("opened");
-        sendAuth(ws);
+        log.info("[{}] Opened, sending auth...", topic);
+        sendAuth(ws, topic);
         sendSubscription(ws, topic);
     }
 
-    public void sendAuth(WebSocketClient ws) {
+    public void sendAuth(WebSocketClient ws, String topic) {
         long expires = Instant.now().toEpochMilli() + 10000;
         String _val = "GET/realtime" + expires;
 
-        byte[] hmacSha256;
         try {
             SecretKeySpec secretKeySpec = new SecretKeySpec(secret.getBytes(), "HmacSHA256");
             Mac mac = Mac.getInstance("HmacSHA256");
             mac.init(secretKeySpec);
-            hmacSha256 = mac.doFinal(_val.getBytes());
+            byte[] hmacSha256 = mac.doFinal(_val.getBytes());
             var args = List.of(key, expires, Hex.encodeHexString(hmacSha256));
             var authMap = Map.of("req_id", UUID.randomUUID().toString(), "op", "auth", "args", args);
             var authJson = JSON.toJSONString(authMap);
-            log.info("Auth Message" + authJson);
+            log.info("[{}] Auth message: {}", topic, authJson);
             ws.send(authJson);
         } catch (Exception e) {
-            log.error("Failed to calculate hmac-sha256", e);
+            log.error("[{}] Failed to calculate hmac-sha256", topic, e);
             throw new RuntimeException("Failed to calculate hmac-sha256", e);
-
         }
     }
 
@@ -117,7 +115,7 @@ public class WebSocketPrivateUtil {
         subMessage.put("req_id", UUID.randomUUID().toString());
         subMessage.put("op", "subscribe");
         subMessage.put("args", new String[]{topic});
-        log.info("Subscribe Message: {}", JSON.toJSONString(subMessage));
+        log.info("[{}] Subscribe message: {}", topic, JSON.toJSONString(subMessage));
         ws.send(JSON.toJSONString(subMessage));
     }
 }
