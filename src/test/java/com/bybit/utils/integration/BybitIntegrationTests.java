@@ -8,31 +8,42 @@ import com.bybit.utils.request.BybitMarketInstrumentsInfoRequest;
 import com.bybit.utils.request.BybitMarketKlineRequest;
 import com.bybit.utils.request.BybitMarketTickersRequest;
 import com.bybit.utils.request.BybitSetLeverageRequest;
+import com.bybit.utils.wss.WebSocketPrivateUtil;
+import com.bybit.utils.wss.WebSocketPublicUtil;
 import lombok.extern.slf4j.Slf4j;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.MethodOrderer.OrderAnnotation;
 import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestMethodOrder;
-import org.junit.jupiter.api.MethodOrderer.OrderAnnotation;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 
 import java.util.List;
 import java.util.Random;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 /**
- * Bybit Linear Perp 集成测试套件：
+ * Bybit Linear Perp 集成测试套件，按顺序执行：
  * <ol>
  *   <li>批量将 10 个交易对杠杆设置为 1 倍</li>
- *   <li>随机选一个交易对，请求 3-5 次 K 线</li>
- *   <li>随机选一个交易对，请求 3-5 次 Tickers</li>
- *   <li>随机选一个交易对，请求 1 次 Instruments Info</li>
+ *   <li>订阅公有 WebSocket（v5/public trade），观察 30 秒后关闭</li>
+ *   <li>订阅私有 WebSocket（v5/private position + order），观察 30 秒后关闭</li>
+ *   <li>随机交易对请求 3-5 次 K 线</li>
+ *   <li>随机交易对请求 3-5 次 Tickers</li>
+ *   <li>随机交易对请求 1 次 Instruments Info</li>
  * </ol>
  */
 @Slf4j
 @DisplayName("Bybit Linear Perp 集成测试套件")
 @Tag("integration")
+@Tag("http")
 @TestMethodOrder(OrderAnnotation.class)
 @SpringBootTest
 class BybitIntegrationTests {
@@ -42,17 +53,35 @@ class BybitIntegrationTests {
             "MNTUSDT", "XRPUSDT", "BNBUSDT", "BTCUSDC", "ETHUSDC"
     );
 
+    /** 公有/私有 WebSocket 的短暂观察窗口（秒） */
+    private static final int OBSERVE_SECONDS = 30;
+
     private final PositionLeverage positionLeverage;
+    private final WebSocketPublicUtil webSocketPublicUtil;
+    private final WebSocketPrivateUtil webSocketPrivateUtil;
     private final MarketKline marketKline;
     private final MarketTickers marketTickers;
     private final MarketInstrumentsInfo marketInstrumentsInfo;
 
+    @Value("${bybit.websocket.public-topic.trades}")
+    private List<String> publicTradeTopics;
+
+    @Value("${bybit.websocket.private-topic.position-linear}")
+    private String positionLinearTopic;
+
+    @Value("${bybit.websocket.private-topic.order-linear}")
+    private String orderLinearTopic;
+
     @Autowired
     BybitIntegrationTests(PositionLeverage positionLeverage,
+                          WebSocketPublicUtil webSocketPublicUtil,
+                          WebSocketPrivateUtil webSocketPrivateUtil,
                           MarketKline marketKline,
                           MarketTickers marketTickers,
                           MarketInstrumentsInfo marketInstrumentsInfo) {
         this.positionLeverage = positionLeverage;
+        this.webSocketPublicUtil = webSocketPublicUtil;
+        this.webSocketPrivateUtil = webSocketPrivateUtil;
         this.marketKline = marketKline;
         this.marketTickers = marketTickers;
         this.marketInstrumentsInfo = marketInstrumentsInfo;
@@ -76,7 +105,46 @@ class BybitIntegrationTests {
     @Test
     @Order(2)
     @Tag("public")
-    @DisplayName("[2] 随机交易对：请求 3-5 次 K 线")
+    @Tag("wss")
+    @DisplayName("[2] 订阅公有 WebSocket trade，观察 30 秒后关闭")
+    void shouldObservePublicWsForShortWindow() throws Exception {
+        // connect() 是阻塞的，放入后台线程执行，主线程等待 OBSERVE_SECONDS 后取消
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+        Future<?> future = executor.submit(() -> {
+            try {
+                webSocketPublicUtil.connect(publicTradeTopics);
+            } catch (Exception e) {
+                log.info("Public WS 已关闭: {}", e.getMessage());
+            }
+        });
+        try {
+            future.get(OBSERVE_SECONDS, TimeUnit.SECONDS);
+        } catch (TimeoutException e) {
+            log.info("Public WS 观察窗口结束，关闭连接");
+            future.cancel(true);
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    @Order(3)
+    @Tag("private")
+    @Tag("wss")
+    @DisplayName("[3] 订阅私有 WebSocket position + order，观察 30 秒后关闭")
+    void shouldObservePrivateWsForShortWindow() throws Exception {
+        // connect() 是非阻塞的，直接调用后 sleep 观察
+        webSocketPrivateUtil.connect(positionLinearTopic);
+        webSocketPrivateUtil.connect(orderLinearTopic);
+        log.info("私有 WebSocket 已连接，开始观察 {} 秒...", OBSERVE_SECONDS);
+        Thread.sleep(OBSERVE_SECONDS * 1000L);
+        log.info("私有 WebSocket 观察窗口结束");
+    }
+
+    @Test
+    @Order(4)
+    @Tag("public")
+    @DisplayName("[4] 随机交易对：请求 3-5 次 K 线")
     void shouldQueryKlineForRandomSymbol() {
         Random random = new Random();
         String symbol = SYMBOLS.get(random.nextInt(SYMBOLS.size()));
@@ -95,9 +163,9 @@ class BybitIntegrationTests {
     }
 
     @Test
-    @Order(3)
+    @Order(5)
     @Tag("public")
-    @DisplayName("[3] 随机交易对：请求 3-5 次 Tickers")
+    @DisplayName("[5] 随机交易对：请求 3-5 次 Tickers")
     void shouldQueryTickersForRandomSymbol() {
         Random random = new Random();
         String symbol = SYMBOLS.get(random.nextInt(SYMBOLS.size()));
@@ -114,9 +182,9 @@ class BybitIntegrationTests {
     }
 
     @Test
-    @Order(4)
+    @Order(6)
     @Tag("public")
-    @DisplayName("[4] 随机交易对：请求 1 次 Instruments Info")
+    @DisplayName("[6] 随机交易对：请求 1 次 Instruments Info")
     void shouldQueryInstrumentsInfoForRandomSymbol() {
         Random random = new Random();
         String symbol = SYMBOLS.get(random.nextInt(SYMBOLS.size()));
