@@ -54,7 +54,7 @@ class BybitIntegrationTests {
     );
 
     /** 公有/私有 WebSocket 的短暂观察窗口（秒） */
-    private static final int OBSERVE_SECONDS = 30;
+    private static final int OBSERVE_SECONDS = 8;
 
     private final PositionLeverage positionLeverage;
     private final WebSocketPublicUtil webSocketPublicUtil;

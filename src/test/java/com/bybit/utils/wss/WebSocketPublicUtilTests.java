@@ -3,6 +3,8 @@ package com.bybit.utils.wss;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.Execution;
+import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -16,6 +18,7 @@ import java.util.List;
 @Tag("wss")
 @Tag("public")
 @SpringBootTest
+@Execution(ExecutionMode.CONCURRENT)
 class WebSocketPublicUtilTests {
 
     private final WebSocketPublicUtil webSocketPublicUtil;
