@@ -354,6 +354,26 @@ webSocketPrivateUtil.connect("order.linear");
 ./mvnw test -Dtest=BybitIntegrationTests
 ```
 
+### 集成测试业务背景
+
+`BybitIntegrationTests` 当前围绕一组固定的 Linear Perp 交易对做联调验证，业务背景如下：
+
+1. 选定 10 个 Linear Perp 交易对：
+   `BTCUSDT`、`ETHUSDT`、`SOLUSDT`、`XAUUSDT`、`XAGUSDT`、`MNTUSDT`、`XRPUSDT`、`BNBUSDT`、`BTCUSDC`、`ETHUSDC`
+2. 确认账户使用 `cross margin`[ok]
+3. 将上述交易对的多空杠杆统一设置为 `1`[ok]
+4. 从 10 个交易对中随机选取一个，分别请求：[ok]
+   `market/kline` 3-5 次、`tickers` 3-5 次、`instrument info` 1 次
+5. 订阅公有 `v5/trade` WebSocket[ok]
+6. 订阅私有 `v5/private` 的 `order` 与 `position`[ok]
+7. 在 10 个交易对中任选一个交易对，下 1 笔约 `20 USDT` 的订单[ok]
+8. 等待 `order channel` 推送返回[ok]
+9. 再请求 1 次 `v5/position/list`[ok]
+
+这套流程更接近真实联调场景：先准备交易参数和杠杆，再混合验证行情查询、实时推送和实际下单后的持仓变化。
+
+> 当前代码中的 `BybitIntegrationTests` 已覆盖其中的大部分主流程，主要用于联调和观察；如果后续继续扩展，也建议仍然以这套业务背景为基准。
+
 当前执行顺序：
 
 | 顺序 | 内容 | 类型 |
@@ -364,6 +384,7 @@ webSocketPrivateUtil.connect("order.linear");
 | @Order(4) | 随机交易对查询 K 线 3-5 次 | 公有 HTTP |
 | @Order(5) | 随机交易对查询 Tickers 3-5 次 | 公有 HTTP |
 | @Order(6) | 随机交易对查询 Instruments Info 1 次 | 公有 HTTP |
+| @Order(7) | 提交 1 笔 Linear Perp 限价单 | 私有 HTTP |
 
 ### WebSocket 持续监控（手动运行，永久阻塞）
 
